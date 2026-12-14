@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Scroll film</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,200..800&family=Fraunces:ital,opsz,wght,SOFT@0,9..144,300..700,0..100;1,9..144,300..700,0..100&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--page:#040409;--stage:#15164A;--text:#F3E9CF;--accent:#FFAE3D;--ink:#131247;--paper:#FFF6DC;
+  --display:"Bricolage Grotesque",sans-serif;--voice:"Fraunces",serif;--mono:"DM Mono",monospace}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:var(--page)}
+#track{position:relative}
+#pin{position:sticky;top:0;height:100vh;display:flex;align-items:center;justify-content:center;overflow:hidden}
+#stage{position:relative;border-radius:30px;overflow:hidden;background:var(--stage);isolation:isolate}
+#stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#ui{position:absolute;left:0;top:0;width:390px;transform-origin:0 0;color:var(--text);font-family:var(--display)}
+#load{position:absolute;left:0;bottom:0;height:3px;background:var(--accent);width:0;z-index:30;transition:opacity .4s}
+
+.rail{position:absolute;top:22px;left:24px;overflow:visible;z-index:20}
+.st{position:absolute;inset:0;opacity:0;will-change:opacity,transform;pointer-events:none}
+.scrim{position:absolute;left:0;right:0;bottom:0;height:330px}
+.txt{position:absolute;left:24px;right:24px;bottom:26px}
+.kick{font-family:var(--voice);font-style:italic;font-weight:400;font-size:23px;line-height:1.05;font-variation-settings:"SOFT" 100,"opsz" 36;margin-bottom:14px}
+.ktop{position:absolute;left:24px;top:66px}
+.num{display:table;font-weight:800;font-stretch:75%;font-size:160px;letter-spacing:-.012em;line-height:.74;font-variation-settings:"opsz" 96;white-space:nowrap;margin:0 0 12px -2px}
+.num.up{text-transform:uppercase;letter-spacing:0}
+.num .pc{font-size:.5em;margin:0 .1em 0 .065em;position:relative;top:-.07em}
+.unit{font-weight:600;font-stretch:75%;font-size:38px;line-height:1;color:var(--accent)}
+.lock{position:absolute;left:24px;right:24px;top:64px;display:flex;align-items:baseline;gap:8px;font-family:var(--voice);font-style:italic;font-size:23px;line-height:1;font-variation-settings:"SOFT" 100,"opsz" 36}
+.lock b{font-family:var(--display);font-style:normal;font-weight:800;font-stretch:75%;font-size:25px;letter-spacing:.06em;text-transform:uppercase}
+.lock span{margin-left:auto;font-family:var(--mono);font-style:normal;font-weight:500;font-size:12.5px;color:var(--accent)}
+
+.small{position:absolute;left:24px;bottom:26px}
+.small .kick{margin-bottom:8px}
+.small b{display:block;font-weight:800;font-stretch:75%;font-size:58px;line-height:.8;font-variation-settings:"opsz" 96}
+
+.card{position:absolute;left:24px;right:24px;bottom:24px;background:var(--paper);color:var(--ink);border-radius:10px;padding:20px 22px 86px;font-family:var(--mono);will-change:transform}
+.card .top{display:flex;justify-content:space-between;font-size:12.5px;font-weight:500;letter-spacing:.02em;padding-bottom:12px;border-bottom:1.5px solid var(--ink)}
+.card .row{display:flex;align-items:baseline;font-size:14px;margin-top:19px}
+.card .row i{flex:1;border-bottom:1.5px dotted var(--ink);opacity:.8;margin:0 8px;transform:translateY(-3px)}
+.card .row b{font-family:var(--display);font-weight:800;font-stretch:75%;font-size:26px;line-height:.8;letter-spacing:.01em}
+.card .bye{position:absolute;left:22px;right:22px;bottom:24px;padding-top:16px;border-top:1.5px solid var(--ink);font-family:var(--voice);font-style:italic;font-size:23px;line-height:1;font-variation-settings:"SOFT" 100,"opsz" 36}
+
+#hint{position:absolute;left:0;right:0;bottom:8px;text-align:center;font-family:var(--mono);font-size:11px;font-weight:500;letter-spacing:.14em;text-transform:uppercase;color:var(--text);opacity:.7}
+</style>
+</head>
+<body>
+<div id="track"><div id="pin"><div id="stage">
+  <canvas id="cv"></canvas>
+  <div id="ui"></div>
+  <div id="load"></div>
+</div></div></div>
+
+<script>
+/* Replace everything in CONFIG. The values below are a worked example (a night shift, 23:00 to 07:00).
+   To use other fonts, change the <link> in the head and the three font variables in :root. */
+const CONFIG={
+  title:"Brand Wrapped 2026 — Your long shift",
+  // Frame sequence from extract_frames.swift: <dir>/c<clip>_<frame>.jpg. There are states.length-1 clips.
+  film:{dir:"f",perClip:121,width:720,height:1280},
+  // Scroll length of each segment, in vh.
+  scroll:{hold:70,move:170,card:110,end:60},
+  palette:{page:"#040409",stage:"#15164A",text:"#F3E9CF",accent:"#FFAE3D",ink:"#131247",paper:"#FFF6DC"},
+  // Lockup on state 0. Use null for none.
+  lockup:{brand:"Brand",name:"Wrapped",tag:"2026"},
+  // The spine: one axis from 0 to max. at[k] is the true position of state k. label(t) is the text under the dot.
+  spine:{max:8,ticks:8,at:[0,1.5,3,4+14/60,6,8],
+    label:t=>{const m=Math.round(23*60+t*60)%1440;return String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0")}},
+  // Position (state index, can be a fraction) after which the film is light, so the spine changes to ink. null if it is always dark.
+  lightFrom:4.55,
+  // One entry per state. scrim: "r,g,b" of the frame colour behind the type, or omit it when the frame is calm there.
+  // kickTop: put the kicker at the top (when the middle of the frame must stay visible). small: a quiet closing line.
+  states:[
+    {kick:"Your year was one long",num:"Shift",unit:"212 nights",upper:true},
+    {kick:"You spoke for",num:"9,460",unit:"minutes",scrim:"18,18,62"},
+    {kick:"Your voice became",num:"1,204",unit:"signed notes",scrim:"21,22,74",scrimHeight:215,kickTop:true},
+    {kick:"Most nights, you were busiest at",num:"03:14",unit:"in the morning",scrim:"20,18,66"},
+    {kick:"You were at the bedside for",num:"3,880",unit:"visits",scrim:"38,30,74"},
+    {kick:"Clock out.",num:"07:00",small:true}
+  ],
+  // Summary card that slides up over the last state. Use null for none.
+  card:{head:["Brand Wrapped 2026","Time card"],
+    rows:[["Clock in","23:00"],["Minutes spoken","9,460"],["Notes signed","1,204"],["Busiest minute","03:14"],["Bedside visits","3,880"],["Clock out","07:00"]],
+    bye:"See you tonight."},
+  hint:"Scroll"
+};
+
+const C=CONFIG, CLIPS=C.states.length-1, PER=C.film.perClip, S=C.scroll;
+const CARD=C.card?S.card:0, DW=390, DH=DW*C.film.height/C.film.width;
+const NS="http://www.w3.org/2000/svg";
+const el=(p,t,a)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);p.appendChild(e);return e};
+const h=(p,cls,html)=>{const e=document.createElement("div");e.className=cls;if(html!=null)e.innerHTML=html;p.appendChild(e);return e};
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+
+document.title=C.title;
+for(const k in C.palette)document.documentElement.style.setProperty("--"+k,C.palette[k]);
+const track=document.getElementById("track"), stage=document.getElementById("stage"), ui=document.getElementById("ui");
+const cv=document.getElementById("cv"), ctx=cv.getContext("2d"), loadBar=document.getElementById("load");
+cv.width=C.film.width; cv.height=C.film.height; ui.style.height=DH+"px";
+
+const states=C.states.map((s,k)=>{
+  const st=h(ui,"st");
+  if(s.scrim){const sc=h(st,"scrim");if(s.scrimHeight)sc.style.height=s.scrimHeight+"px";
+    sc.style.background=`linear-gradient(180deg,rgba(${s.scrim},0),rgba(${s.scrim},.9) 44%,rgba(${s.scrim},.97))`}
+  if(k===0&&C.lockup)h(st,"lock",`<b>${C.lockup.brand}</b>${C.lockup.name}<span>${C.lockup.tag}</span>`);
+  if(s.small){h(st,"small",`<div class="kick">${s.kick}</div><b>${s.num}</b>`)}
+  else{
+    if(s.kickTop)h(st,"kick ktop",s.kick);
+    const t=h(st,"txt");
+    if(!s.kickTop)h(t,"kick",s.kick);
+    h(t,"num"+(s.upper?" up":""),s.num.replace(/,/g,'<span class="pc">,</span>'));
+    if(s.unit)h(t,"unit",s.unit);
+  }
+  if(k===0&&C.hint)h(st,"",C.hint).id="hint";
+  return st;
+});
+let card=null;
+if(C.card){card=h(states[CLIPS],"card",`<div class="top"><span>${C.card.head[0]}</span><span>${C.card.head[1]}</span></div>`+
+  C.card.rows.map(r=>`<div class="row"><span>${r[0]}</span><i></i><b>${r[1]}</b></div>`).join("")+`<div class="bye">${C.card.bye}</div>`)}
+const closing=states[CLIPS].querySelector(".small");
+
+const segs=[];
+for(let k=0;k<=CLIPS;k++){segs.push({type:"hold",k,len:S.hold}); if(k<CLIPS)segs.push({type:"move",k,len:S.move});}
+if(CARD)segs.push({type:"card",len:CARD});
+segs.push({type:"end",len:S.end});
+const TOTAL=segs.reduce((a,s)=>a+s.len,0);
+track.style.height=(TOTAL+100)+"vh";
+
+/* Test hook for screenshots: ?k=2 is the hold of state 2, ?k=2.5 is the middle of the move from 2 to 3, ?k=card is the card fully up. */
+const QK=new URLSearchParams(location.search).get("k");
+function fixed(){
+  if(QK===null)return null;
+  if(QK==="card")return CLIPS*(S.hold+S.move)+S.hold+CARD+S.end/2;
+  const v=clamp(parseFloat(QK),0,CLIPS); if(isNaN(v))return null;
+  const i=Math.floor(v), f=v-i;
+  return i*(S.hold+S.move)+(f===0?S.hold/2:S.hold+f*S.move);
+}
+
+function layout(){
+  const hh=Math.min(innerHeight-24,940), w=Math.min(hh*C.film.width/C.film.height,innerWidth-16);
+  stage.style.width=w+"px"; stage.style.height=(w*C.film.height/C.film.width)+"px";
+  ui.style.transform=`scale(${w/DW})`;
+}
+
+const rail=el(ui,"svg",{class:"rail",width:342,height:38,viewBox:"0 0 342 38"});
+const A=19,B=323,SP=C.spine;
+const base=el(rail,"line",{x1:A,y1:8,x2:B,y2:8,"stroke-opacity":.4,"stroke-width":1.5});
+const prog=el(rail,"line",{x1:A,y1:8,x2:A,y2:8,"stroke-width":2});
+const ticks=[];for(let k=0;k<=SP.ticks;k++)ticks.push(el(rail,"line",{x1:A+k*(B-A)/SP.ticks,y1:2,x2:A+k*(B-A)/SP.ticks,y2:14,"stroke-width":1.5}));
+const lab=el(rail,"text",{y:34,"text-anchor":"middle","font-size":12.5,"font-weight":500});
+lab.style.fontFamily="var(--mono)";
+const dot=el(rail,"circle",{cy:8,r:6.5,"stroke-width":2});
+
+const frames=new Array(CLIPS*PER), src=g=>`${C.film.dir}/c${Math.floor(g/PER)+1}_${String(g%PER).padStart(3,"0")}.jpg`;
+let loaded=0, want=0, shown=-1;
+function order(){const o=[want],seen=new Set(o);[24,8,4,2,1].forEach(st=>{for(let g=0;g<frames.length;g+=st)if(!seen.has(g)){seen.add(g);o.push(g)}});const last=frames.length-1;if(!seen.has(last))o.push(last);return o}
+function preload(){
+  const q=order(); let i=0;
+  const next=()=>{ if(i>=q.length)return; const g=q[i++], im=new Image();
+    im.onload=()=>{frames[g]=im; loaded++; loadBar.style.width=(100*loaded/frames.length)+"%"; if(loaded===frames.length)loadBar.style.opacity=0; if(shown<0||Math.abs(g-want)<Math.abs(shown-want))draw(); next()};
+    im.onerror=next; im.src=src(g); };
+  for(let n=0;n<6;n++)next();
+}
+function draw(){
+  let best=-1;
+  for(let d=0;d<frames.length;d++){ if(frames[want-d]){best=want-d;break} if(frames[want+d]){best=want+d;break} }
+  if(best<0||best===shown)return;
+  ctx.drawImage(frames[best],0,0,cv.width,cv.height); shown=best;
+}
+
+function update(){
+  const max=track.offsetHeight-innerHeight, fx=fixed(), p=fx!==null?fx:clamp(scrollY/max,0,1)*TOTAL;
+  let acc=0, seg=segs[segs.length-1], f=1;
+  for(const s of segs){ if(p<acc+s.len){seg=s;f=(p-acc)/s.len;break} acc+=s.len; }
+  let pos, cardT=0;
+  if(seg.type==="hold"){pos=seg.k; want=seg.k===0?0:seg.k*PER-1;}
+  else if(seg.type==="move"){pos=seg.k+f; want=seg.k*PER+Math.round(f*(PER-1));}
+  else {pos=CLIPS; want=CLIPS*PER-1; cardT=seg.type==="card"?f:1;}
+  draw();
+
+  states.forEach((s,k)=>{const d=pos-k, o=clamp(1-Math.abs(d)*3.2,0,1);
+    s.style.opacity=o; s.style.transform=`translateY(${(-d*26).toFixed(1)}px)`;});
+  if(card){const e=1-Math.pow(1-cardT,3);
+    card.style.transform=`translateY(${((1-e)*(card.offsetHeight+48)).toFixed(1)}px)`;
+    if(closing)closing.style.opacity=1-clamp(cardT*3,0,1);}
+
+  const i=Math.min(CLIPS-1,Math.floor(pos)), t=SP.at[i]+(SP.at[i+1]-SP.at[i])*(pos-i), x=A+t/SP.max*(B-A);
+  const light=C.lightFrom!=null&&pos>C.lightFrom, c=light?C.palette.ink:C.palette.text, hot=light?C.palette.ink:C.palette.accent;
+  base.setAttribute("stroke",c); prog.setAttribute("stroke",c); prog.setAttribute("x2",x);
+  ticks.forEach((tk,k)=>{tk.setAttribute("stroke",c);tk.setAttribute("stroke-opacity",k*SP.max/SP.ticks<=t+.001?1:.5)});
+  dot.setAttribute("cx",x); dot.setAttribute("fill",hot); dot.setAttribute("stroke",light?C.palette.paper:C.palette.stage);
+  lab.textContent=SP.label(t); lab.setAttribute("x",x); lab.setAttribute("fill",hot);
+}
+
+/* One numeral size for all states: the largest size at which the widest numeral still fits the column. */
+function fit(){
+  const nums=[...document.querySelectorAll(".txt .num")]; if(!nums.length)return;
+  const sc=stage.clientWidth/DW;
+  const fs=Math.min(...nums.map(n=>{n.style.fontSize="100px";return 100*318/(n.getBoundingClientRect().width/sc)}));
+  nums.forEach(n=>{n.style.fontSize=fs.toFixed(1)+"px"; const u=n.parentNode.querySelector(".unit"); if(u)u.style.fontSize=(fs*.235).toFixed(1)+"px"});
+}
+
+let tick=false;
+addEventListener("scroll",()=>{if(!tick){tick=true;requestAnimationFrame(()=>{tick=false;update()})}},{passive:true});
+addEventListener("resize",()=>{layout();update()});
+layout(); update(); preload();
+document.fonts.ready.then(()=>{fit();update()});
+</script>
+</body>
+</html>
